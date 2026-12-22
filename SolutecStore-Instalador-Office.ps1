@@ -21,13 +21,13 @@ $products = [ordered]@{
 }
 
 $languages = [ordered]@{
-    '1' = @{Name='Español'; ID='es-es'}
-    '2' = @{Name='Inglés'; ID='en-us'}
-    '3' = @{Name='Francés'; ID='fr-fr'}
+    '1' = @{Name='Espanol'; ID='es-es'}
+    '2' = @{Name='Ingles'; ID='en-us'}
+    '3' = @{Name='Frances'; ID='fr-fr'}
     '4' = @{Name='Italiano'; ID='it-it'}
-    '5' = @{Name='Alemán'; ID='de-de'}
-    '6' = @{Name='Portugués (Brasil)'; ID='pt-br'}
-    '7' = @{Name='Portugués (Portugal)'; ID='pt-pt'}
+    '5' = @{Name='Aleman'; ID='de-de'}
+    '6' = @{Name='Portugues (Brasil)'; ID='pt-br'}
+    '7' = @{Name='Portugues (Portugal)'; ID='pt-pt'}
 }
 
 $officeApps = [ordered]@{
@@ -58,22 +58,22 @@ function Test-MicrosoftSignature($file) {
 }
 
 function Get-ODT($folder) {
-    $pages=@('https://www.microsoft.com/en-us/download/details.aspx?id=49117',
-             'https://www.microsoft.com/en-us/download/confirmation.aspx?id=49117')
-    $odt=Join-Path $folder 'odt.exe'
-    $ok=$false
+    $base = "https://www.microsoft.com/en-us/download/"
+    $pages = @($base + "details.aspx?id=49117", $base + "confirmation.aspx?id=49117")
+    $odt = Join-Path $folder 'odt.exe'
+    $ok = $false
     foreach ($page in $pages) {
         try {
-            $html=[Net.WebUtility]::HtmlDecode((Invoke-WebRequest -Uri $page -UseBasicParsing -TimeoutSec 45).Content)
-            $html=$html.Replace('\/','/')
-            $links=[regex]::Matches($html,'(?i)https://download\.microsoft\.com/download/[^\s"''<>\\]+?/officedeploymenttool_[0-9-]+\.exe') |
+            $html = [Net.WebUtility]::HtmlDecode((Invoke-WebRequest -Uri $page -UseBasicParsing -TimeoutSec 45).Content)
+            $html = $html.Replace('\/','/')
+            $links = [regex]::Matches($html,'(?i)https://download\.microsoft\.com/download/[^\s"''<>\\]+?/officedeploymenttool_[0-9-]+\.exe') |
                 ForEach-Object { $_.Value } | Select-Object -Unique
             foreach ($url in $links) {
                 try {
                     Write-Host 'Descargando Office Deployment Tool...' -ForegroundColor Cyan
                     Invoke-WebRequest -Uri $url -OutFile $odt -UseBasicParsing -TimeoutSec 180
                     Test-MicrosoftSignature $odt
-                    $ok=$true; break
+                    $ok = $true; break
                 } catch { Write-Warning $_.Exception.Message }
             }
             if ($ok) { break }
@@ -83,14 +83,14 @@ function Get-ODT($folder) {
         Write-Host 'Descargue el ODT desde la pagina oficial:' -ForegroundColor Yellow
         Write-Host $pages[0]
         Start-Process $pages[0]
-        $local=(Read-Host 'Ruta completa del EXE descargado (0 para cancelar)').Trim().Trim('"')
+        $local = (Read-Host 'Ruta completa del EXE descargado (0 para cancelar)').Trim().Trim('"')
         if ($local -eq '0') { throw 'Operacion cancelada.' }
         Test-MicrosoftSignature $local
         Copy-Item -LiteralPath $local -Destination $odt -Force
         Test-MicrosoftSignature $odt
     }
-    $p=Start-Process -FilePath $odt -ArgumentList ('/quiet /extract:"{0}"' -f $folder) -Wait -PassThru
-    $setup=Join-Path $folder 'setup.exe'
+    $p = Start-Process -FilePath $odt -ArgumentList ('/quiet /extract:"{0}"' -f $folder) -Wait -PassThru
+    $setup = Join-Path $folder 'setup.exe'
     if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $setup)) {
         throw "Error al extraer ODT: $($p.ExitCode)"
     }
@@ -98,20 +98,20 @@ function Get-ODT($folder) {
     return $setup
 }
 
-$setup=$null
-$folder=$null
+$setup = $null
+$folder = $null
 do {
     Clear-Host
     Write-Host 'SOLUTECSTORE | INSTALADOR MICROSOFT OFFICE' -ForegroundColor Yellow
     foreach ($key in $products.Keys) { Write-Host "[$key] $($products[$key].Name)" }
     Write-Host '[0] Salir'
-    $pick=Read-Choice 'Producto' (@($products.Keys)+'0')
+    $pick = Read-Choice 'Producto' (@($products.Keys)+'0')
     if ($pick -eq '0') { break }
-    $product=$products[$pick].Clone()
+    $product = $products[$pick].Clone()
 
     if ($pick -eq '9') {
         Write-Host '[1] Enterprise E3/E5  [2] Business Standard/Premium  [3] Personal/Familia  [0] Volver'
-        $plan=Read-Choice 'Plan de Microsoft 365' @('0','1','2','3')
+        $plan = Read-Choice 'Plan de Microsoft 365' @('0','1','2','3')
         if ($plan -eq '0') { continue }
         switch ($plan) {
             '2' {$product.ID='O365BusinessRetail'}
@@ -119,7 +119,6 @@ do {
         }
     }
 
-    # --- SELECCION DE PROGRAMAS (Solo aplica para suites de Office, no para Project/Visio) ---
     $excludeXml = ''
     $selectedAppsText = 'Todos los incluidos en el paquete'
     if (@('1','2','3','4','9') -contains $pick) {
@@ -142,12 +141,10 @@ do {
                 if ($rawSelection -contains $k) {
                     $includedNames += $officeApps[$k].Name
                 } else {
-                    # Excluir apps no compatibles con ciertas versiones
                     if ($officeApps[$k].ID -eq 'Publisher' -and $pick -in @('3','4')) { continue }
                     $excludeXml += "`n      <ExcludeApp ID=`"$($officeApps[$k].ID)`" />"
                 }
             }
-            # Siempre excluimos apps secundarias innecesarias en instalaciones personalizadas
             $excludeXml += "`n      <ExcludeApp ID=`"Groove`" />`n      <ExcludeApp ID=`"Lync`" />"
             $selectedAppsText = $includedNames -join ', '
         }
@@ -156,16 +153,16 @@ do {
     Write-Host "`nSeleccione el idioma:" -ForegroundColor Yellow
     foreach ($key in $languages.Keys) { Write-Host "[$key] $($languages[$key].Name)" }
     Write-Host '[0] Volver'
-    $lang=Read-Choice 'Idioma' (@($languages.Keys)+'0')
+    $lang = Read-Choice 'Idioma' (@($languages.Keys)+'0')
     if ($lang -eq '0') { continue }
-    $language=$languages[$lang]
+    $language = $languages[$lang]
 
-    $existing=Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -ErrorAction SilentlyContinue
+    $existing = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Office\ClickToRun\Configuration' -ErrorAction SilentlyContinue
     if ($existing.Platform -eq 'x86') { $arch='32' }
     elseif ($existing.Platform -eq 'x64') { $arch='64' }
     elseif ([Environment]::Is64BitOperatingSystem) {
         Write-Host "`n[1] 64 bits (recomendado)  [2] 32 bits"
-        $bits=Read-Choice 'Arquitectura' @('1','2')
+        $bits = Read-Choice 'Arquitectura' @('1','2')
         if ($bits -eq '1') {$arch='64'} else {$arch='32'}
     } else { $arch='32' }
 
@@ -183,12 +180,12 @@ do {
 
     try {
         if (-not $setup -or -not (Test-Path -LiteralPath $setup)) {
-            $folder=Join-Path $env:TEMP ('SolutecStore-Office-'+[guid]::NewGuid().ToString('N'))
+            $folder = Join-Path $env:TEMP ('SolutecStore-Office-'+[guid]::NewGuid().ToString('N'))
             New-Item -ItemType Directory -Path $folder | Out-Null
-            $setup=Get-ODT $folder
+            $setup = Get-ODT $folder
         }
-        $config=Join-Path $folder 'configuration.xml'
-        $xml=@"
+        $config = Join-Path $folder 'configuration.xml'
+        $xml = @"
 <Configuration>
   <Add OfficeClientEdition="$arch" Channel="$($product.Channel)">
     <Product ID="$($product.ID)">
@@ -201,5 +198,13 @@ do {
 "@
         ([xml]$xml).Save($config)
         Write-Host 'Descargando e instalando desde Microsoft...' -ForegroundColor Cyan
-        $p=Start-Process -FilePath $setup -ArgumentList ('/configure "{0}"' -f $config) -WorkingDirectory $folder -Wait -PassThru
-        if ($p.ExitCode -ne 0) { throw "Error de instalacion: $($p.ExitCode). Revise los registros en %TEMP%." }
+        $p = Start-Process -FilePath $setup -ArgumentList ('/configure "{0}"' -f $config) -WorkingDirectory $folder -Wait -PassThru
+        if ($p.ExitCode -ne 0) {
+            throw "Error de instalacion: $($p.ExitCode). Revise los registros en %TEMP%."
+        }
+        Write-Host 'ODT finalizo correctamente. Active con su licencia o cuenta.' -ForegroundColor Green
+    } catch {
+        Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
+    }
+    $null = Read-Host 'Presione Enter para regresar al menu'
+
