@@ -207,4 +207,6 @@ do {
         Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
     }
     $null = Read-Host 'Presione Enter para regresar al menu'
+    } while ($true)
+Write-Host 'Gracias por utilizar SolutecStore.' -ForegroundColor Cyan
 
