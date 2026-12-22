@@ -210,5 +210,17 @@ do {
 "@
         ([xml]$xml).Save($config)
         Write-Host 'Descargando e instalando desde Microsoft...' -ForegroundColor Cyan
+                $p = Start-Process -FilePath $setup -ArgumentList ('/configure "{0}"' -f $config) -WorkingDirectory $folder -Wait -PassThru
+        if ($p.ExitCode -ne 0) {
+            throw "Error de instalacion: $($p.ExitCode). Revise los registros en %TEMP%."
+        }
+        Write-Host 'ODT finalizo correctamente. Active con su licencia o cuenta.' -ForegroundColor Green
+    } catch {
+        Write-Host "ERROR: $($_.Exception.Message)" -ForegroundColor Red
+    }
+    $null = Read-Host 'Presione Enter para regresar al menu'
+} while ($true)
+Write-Host 'Gracias por utilizar Script Lopez.' -ForegroundColor Cyan
+
 
 
