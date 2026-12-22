@@ -58,45 +58,61 @@ function Test-MicrosoftSignature($file) {
 }
 
 function Get-ODT($folder) {
-    $base = "https://www.microsoft.com/en-us/download/"
-    $pages = @($base + "details.aspx?id=49117", $base + "confirmation.aspx?id=49117")
     $odt = Join-Path $folder 'odt.exe'
+    $setup = Join-Path $folder 'setup.exe'
     $ok = $false
-    foreach ($page in $pages) {
+
+    # 1. Intentar con winget (incluido en Windows 10/11)
+    if (Get-Command winget -ErrorAction SilentlyContinue) {
         try {
-            $html = [Net.WebUtility]::HtmlDecode((Invoke-WebRequest -Uri $page -UseBasicParsing -TimeoutSec 45).Content)
-            $html = $html.Replace('\/','/')
-            $links = [regex]::Matches($html,'(?i)https://download\.microsoft\.com/download/[^\s"''<>\\]+?/officedeploymenttool_[0-9-]+\.exe') |
-                ForEach-Object { $_.Value } | Select-Object -Unique
-            foreach ($url in $links) {
-                try {
-                    Write-Host 'Descargando Office Deployment Tool...' -ForegroundColor Cyan
-                    Invoke-WebRequest -Uri $url -OutFile $odt -UseBasicParsing -TimeoutSec 180
-                    Test-MicrosoftSignature $odt
-                    $ok = $true; break
-                } catch { Write-Warning $_.Exception.Message }
+            Write-Host 'Descargando ODT via Winget...' -ForegroundColor Cyan
+            winget install --id Microsoft.OfficeDeploymentTool --exact --silent --accept-package-agreements --accept-source-agreements --location $folder | Out-Null
+            if (Test-Path -LiteralPath $setup) {
+                Test-MicrosoftSignature $setup
+                return $setup
             }
-            if ($ok) { break }
-        } catch { Write-Warning $_.Exception.Message }
+        } catch {}
     }
+
+    # 2. Intentar descarga directa desde el portal actualizado de Microsoft
+    $urls = @(
+        'https://www.microsoft.com/en-us/download/details.aspx?id=49117',
+        'https://microsoft.com'
+    )
+    foreach ($u in $urls) {
+        try {
+            if ($u -like '*details.aspx*') {
+                $html = (Invoke-WebRequest -Uri $u -UseBasicParsing -TimeoutSec 30).Content
+                $match = [regex]::Match($html, 'https://download\.microsoft\.com/download/[^"''\s<>]+?officedeploymenttool_[0-9-]+\.exe')
+                if (-not $match.Success) { continue }
+                $u = $match.Value
+            }
+            Write-Host 'Descargando Office Deployment Tool...' -ForegroundColor Cyan
+            Invoke-WebRequest -Uri $u -OutFile $odt -UseBasicParsing -TimeoutSec 120
+            Test-MicrosoftSignature $odt
+            $ok = $true; break
+        } catch {}
+    }
+
+    # 3. Respaldo manual solo si fallan los metodos automaticos
     if (-not $ok) {
-        Write-Host 'Descargue el ODT desde la pagina oficial:' -ForegroundColor Yellow
-        Write-Host $pages[0]
-        Start-Process $pages[0]
+        $page = 'https://www.microsoft.com/en-us/download/details.aspx?id=49117'
+        Write-Host "Descargue el ODT manualmente desde: $page" -ForegroundColor Yellow
+        Start-Process $page
         $local = (Read-Host 'Ruta completa del EXE descargado (0 para cancelar)').Trim().Trim('"')
         if ($local -eq '0') { throw 'Operacion cancelada.' }
         Test-MicrosoftSignature $local
         Copy-Item -LiteralPath $local -Destination $odt -Force
-        Test-MicrosoftSignature $odt
     }
+
     $p = Start-Process -FilePath $odt -ArgumentList ('/quiet /extract:"{0}"' -f $folder) -Wait -PassThru
-    $setup = Join-Path $folder 'setup.exe'
     if ($p.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $setup)) {
         throw "Error al extraer ODT: $($p.ExitCode)"
     }
     Test-MicrosoftSignature $setup
     return $setup
 }
+
 
 $setup = $null
 $folder = $null
