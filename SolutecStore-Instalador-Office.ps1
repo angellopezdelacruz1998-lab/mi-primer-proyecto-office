@@ -76,26 +76,21 @@ function Get-ODT($folder) {
         } catch {}
     }
 
-    $urls = @(
-        'https://microsoft.com'
-    )
-    foreach ($u in $urls) {
-        try {
-            $html = (Invoke-WebRequest -Uri $u -UseBasicParsing -TimeoutSec 30).Content
-            $match = [regex]::Match($html, 'https://download\.microsoft\.com/download/[^"''\s<>]+?officedeploymenttool_[0-9-]+\.exe')
-            if ($match.Success) {
-                Write-Host 'Descargando Office Deployment Tool...' -ForegroundColor Cyan
-                Invoke-WebRequest -Uri $match.Value -OutFile $odt -UseBasicParsing -TimeoutSec 120
-                Test-MicrosoftSignature $odt
-                $ok = $true; break
-            }
-        } catch {}
-    }
+    $dlPage = 'https://www.microsoft.com/en-us/download/details.aspx?id=49117'
+    try {
+        $html = (Invoke-WebRequest -Uri $dlPage -UseBasicParsing -UserAgent 'Mozilla/5.0' -TimeoutSec 30).Content
+        $match = [regex]::Match($html, 'https://download\.microsoft\.com/download/[^"''\s<>]+?officedeploymenttool_[0-9-]+\.exe')
+        if ($match.Success) {
+            Write-Host 'Descargando Office Deployment Tool...' -ForegroundColor Cyan
+            Invoke-WebRequest -Uri $match.Value -OutFile $odt -UseBasicParsing -TimeoutSec 120
+            Test-MicrosoftSignature $odt
+            $ok = $true
+        }
+    } catch {}
 
     if (-not $ok) {
-        $page = 'https://microsoft.com'
-        Write-Host "Descargue el ODT manualmente desde: $page" -ForegroundColor Yellow
-        Start-Process $page
+        Write-Host "Descargue el ODT manualmente desde: $dlPage" -ForegroundColor Yellow
+        Start-Process $dlPage
         $local = (Read-Host 'Ruta completa del EXE descargado (0 para cancelar)').Trim().Trim('"')
         if ($local -eq '0') { throw 'Operacion cancelada.' }
         Test-MicrosoftSignature $local
@@ -109,6 +104,7 @@ function Get-ODT($folder) {
     Test-MicrosoftSignature $setup
     return $setup
 }
+
 
 $setup = $null
 $folder = $null
